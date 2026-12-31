@@ -10,7 +10,8 @@ in ``/Users/myhsia/GitHub/Dou_Group/knowledge/notes``.
 Commands:
 
     qwennote-sync.py auth             # one-time browser OAuth authorization
-    qwennote-sync.py sync             # incremental sync (launchd runs this)
+    qwennote-sync.py run              # launchd loop; interval from config.json
+    qwennote-sync.py sync             # one incremental sync
     qwennote-sync.py sync --full      # refresh every note's details
     qwennote-sync.py sync --dry-run   # show what would change, write nothing
 """
@@ -44,9 +45,11 @@ DISCOVERY_URL = f"{ISSUER}/.well-known/oauth-authorization-server"
 
 STATE_DIR = Path.home() / ".config" / "qwennote-sync"
 CREDENTIALS_PATH = STATE_DIR / "oauth.json"
+CONFIG_PATH = STATE_DIR / "config.json"
 STATE_PATH = STATE_DIR / "state.json"
 LOCK_PATH = STATE_DIR / "sync.lock"
 LOGIN_TIMEOUT = 600
+DEFAULT_SYNC_INTERVAL = 60
 
 REPO = Path("/Users/myhsia/GitHub/Dou_Group/knowledge")
 NOTES_DIR = REPO / "notes"
@@ -83,6 +86,20 @@ def read_json(path, default = None):
         return default
     except json.JSONDecodeError as error:
         raise SyncError(f"cannot parse {path}: {error}") from error
+
+
+def load_config():
+    try:
+        raw = json.loads(CONFIG_PATH.read_text(encoding = "utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    try:
+        interval = int(raw.get("sync_interval_seconds", DEFAULT_SYNC_INTERVAL))
+    except (TypeError, ValueError):
+        interval = DEFAULT_SYNC_INTERVAL
+    return {"sync_interval_seconds": max(1, interval)}
 
 
 def http_request(url, payload = None, form = None, headers = None, method = None, timeout = HTTP_TIMEOUT):
@@ -776,10 +793,23 @@ def sync(full = False, dry_run = False):
 # %% CLI
 
 
+def run_loop():
+    while True:
+        started = time.time()
+        try:
+            sync()
+        except Exception as error:
+            log(f"error: {error}")
+        interval = load_config()["sync_interval_seconds"]
+        elapsed = time.time() - started
+        time.sleep(max(0.0, interval - elapsed))
+
+
 def main():
     parser = argparse.ArgumentParser(description = __doc__, formatter_class = argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest = "command", required = True)
     sub.add_parser("auth", help = "authorize QwenNote sync in the browser")
+    sub.add_parser("run", help = "loop sync forever, sleeping sync_interval_seconds from config.json")
     sync_parser = sub.add_parser("sync", help = "sync QwenNote notes into the local repository")
     sync_parser.add_argument("--full", action = "store_true", help = "refetch every note's details")
     sync_parser.add_argument("--dry-run", action = "store_true", help = "do not write files or commit")
@@ -787,6 +817,8 @@ def main():
     try:
         if args.command == "auth":
             authorize()
+        elif args.command == "run":
+            run_loop()
         else:
             sync(full = args.full, dry_run = args.dry_run)
     except SyncError as error:

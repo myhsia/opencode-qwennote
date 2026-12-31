@@ -8,7 +8,7 @@
 	<array>
 		<string>/opt/homebrew/bin/python3</string>
 		<string>/Users/myhsia/.config/opencode/scripts/qwennote-sync.py</string>
-		<string>sync</string>
+		<string>run</string>
 	</array>
 	<key>EnvironmentVariables</key>
 	<dict>
@@ -17,9 +17,9 @@
 		<key>PYTHONDONTWRITEBYTECODE</key>
 		<string>1</string>
 	</dict>
-	<key>StartInterval</key>
-	<integer>30</integer>
 	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
 	<true/>
 	<key>StandardOutPath</key>
 	<string>/Users/myhsia/Library/Logs/qwennote-sync.log</string>
