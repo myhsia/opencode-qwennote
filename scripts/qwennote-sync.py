@@ -48,6 +48,7 @@ CREDENTIALS_PATH = STATE_DIR / "oauth.json"
 CONFIG_PATH = STATE_DIR / "config.json"
 STATE_PATH = STATE_DIR / "state.json"
 LOCK_PATH = STATE_DIR / "sync.lock"
+MANUAL_LOCK_PATH = STATE_DIR / "manual.lock"
 CACHE_DIR = Path.home() / ".cache" / "opencode"
 STATUS_PATH = CACHE_DIR / "qwennote-sync.json"
 LOGIN_TIMEOUT = 600
@@ -740,11 +741,22 @@ def sync(full = False, dry_run = False, wait_lock = False):
         raise SyncError(f"repository directory not found: {REPO}")
     STATE_DIR.mkdir(mode = 0o700, parents = True, exist_ok = True)
     lock = LOCK_PATH.open("w")
+    manual_lock = None
+    if wait_lock:
+        manual_lock = MANUAL_LOCK_PATH.open("w")
+        try:
+            fcntl.flock(manual_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            manual_lock.close()
+            lock.close()
+            return
     try:
         flags = fcntl.LOCK_EX if wait_lock else fcntl.LOCK_EX | fcntl.LOCK_NB
         fcntl.flock(lock, flags)
     except BlockingIOError:
         lock.close()
+        if manual_lock:
+            manual_lock.close()
         return
     try:
         if not dry_run:
@@ -867,6 +879,8 @@ def sync(full = False, dry_run = False, wait_lock = False):
             )
     finally:
         lock.close()
+        if manual_lock:
+            manual_lock.close()
 
 
 # %% CLI
