@@ -1,18 +1,18 @@
-// TUI half of the QwenNote footer panel.
+// TUI half of the QwenNote/MCP sidebar panel.
 //
-// Leaves OpenCode's native MCP section untouched and adds a compact
-// QwenNote status row in sidebar.footer.  It reads the status snapshot
-// ~/.cache/opencode/qwennote-sync.json every second; clicking ↻ (or the
-// palette command "QwenNote: sync now") writes the refresh file watched by
-// server.ts.
+// The built-in MCP section is disabled in cli.json, so this plugin renders
+// the MCP header and server rows itself and puts the QwenNote sync status on
+// the right of the same header: "MCP   last sync 23s ago ↻".  Clicking the
+// header or a server row dispatches the native "mcp.list" command, opening
+// OpenCode's own MCP servers dialog (with disconnect/connect/retry/sign in).
 
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
-import { Show, createSignal, onCleanup } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js"
 import { readFileSync } from "node:fs"
 import { mkdir, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname } from "node:path"
-import { lastSyncLabel, panelPaths, shortError, summarize } from "./shared.mjs"
+import { lastSyncLabel, mcpStatusLabel, panelPaths, shortError, summarize } from "./shared.mjs"
 
 const paths = panelPaths(homedir())
 
@@ -26,6 +26,11 @@ type SyncStatus = {
   pendingSummaries?: number
   unavailableTranscripts?: number
   intervalSeconds?: number
+}
+
+type McpServerView = {
+  name?: string
+  status?: { status?: string; error?: string; message?: string }
 }
 
 function readStatus(): SyncStatus | null {
@@ -61,7 +66,7 @@ export default Plugin.define({
       ],
     }))
 
-    function QwenNotePanel() {
+    function QwenNotePanel(props: { sessionID: string }) {
       const ctx = usePlugin()
       const theme = ctx.theme
       const [status, setStatus] = createSignal<SyncStatus | null>(readStatus())
@@ -73,6 +78,21 @@ export default Plugin.define({
         if (JSON.stringify(next) !== JSON.stringify(status())) setStatus(next)
       }, 1000)
       onCleanup(() => clearInterval(timer))
+
+      const servers = createMemo(() => {
+        const session = ctx.data.session.get(props.sessionID)
+        const location = session?.location ?? ctx.location
+        return (ctx.data.location.mcp.server.list(location) ?? []) as McpServerView[]
+      })
+
+      const serverColor = (state: string | undefined) => {
+        if (state === "connected") return theme.text.feedback.success.base
+        if (state === "failed") return theme.text.feedback.error.base
+        if (state === "needs_auth") return theme.text.feedback.warning.base
+        return theme.text.muted
+      }
+
+      const openNativeMcp = () => ctx.keymap.dispatch("mcp.list")
 
       const label = () => lastSyncLabel(status(), clock())
       const detail = () => summarize(status())
@@ -86,8 +106,8 @@ export default Plugin.define({
       return (
         <box flexDirection="column" gap={0} flexShrink={0}>
           <box flexDirection="row" gap={1}>
-            <text fg={theme.text.base}>
-              <b>QwenNote</b>
+            <text fg={theme.text.base} onMouseUp={openNativeMcp}>
+              <b>MCP</b>
             </text>
             <box flexGrow={1} />
             <text fg={labelColor()} onMouseUp={() => void touchRefresh()}>
@@ -97,6 +117,34 @@ export default Plugin.define({
               ↻
             </text>
           </box>
+          <For each={servers()}>
+            {(server) => (
+              <box flexDirection="row" gap={1} minWidth={0} onMouseUp={openNativeMcp}>
+                <text fg={serverColor(server.status?.status)}>•</text>
+                <text
+                  fg={theme.text.base}
+                  wrapMode="none"
+                  truncate
+                  flexGrow={1}
+                  flexShrink={1}
+                  minWidth={0}
+                >
+                  <b>{server.name}</b>
+                </text>
+                <text
+                  fg={
+                    server.status?.status === "failed"
+                      ? theme.text.feedback.error.base
+                      : theme.text.muted
+                  }
+                  wrapMode="none"
+                  flexShrink={0}
+                >
+                  {mcpStatusLabel(server.status?.status)}
+                </text>
+              </box>
+            )}
+          </For>
           <Show when={status()}>
             <box paddingLeft={2}>
               <text fg={theme.text.muted}>{detail()}</text>
@@ -112,8 +160,8 @@ export default Plugin.define({
     }
 
     return context.ui.slot({
-      append: "sidebar.footer",
-      render: () => <QwenNotePanel />,
+      prepend: "sidebar.content",
+      render: (input) => <QwenNotePanel sessionID={input.sessionID} />,
     })
   },
 })
