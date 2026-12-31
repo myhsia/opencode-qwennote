@@ -48,6 +48,8 @@ CREDENTIALS_PATH = STATE_DIR / "oauth.json"
 CONFIG_PATH = STATE_DIR / "config.json"
 STATE_PATH = STATE_DIR / "state.json"
 LOCK_PATH = STATE_DIR / "sync.lock"
+CACHE_DIR = Path.home() / ".cache" / "opencode"
+STATUS_PATH = CACHE_DIR / "qwennote-sync.json"
 LOGIN_TIMEOUT = 600
 DEFAULT_SYNC_INTERVAL = 60
 
@@ -87,6 +89,43 @@ def read_json(path, default = None):
         return default
     except json.JSONDecodeError as error:
         raise SyncError(f"cannot parse {path}: {error}") from error
+
+
+def now_millis():
+    return int(time.time() * 1000)
+
+
+def read_status():
+    value = read_json(STATUS_PATH, {})
+    return value if isinstance(value, dict) else {}
+
+
+def write_status(**updates):
+    current = read_status()
+    current.update(updates)
+    current["updatedAt"] = now_millis()
+    try:
+        write_json_atomic(STATUS_PATH, current, mode = 0o644)
+    except OSError:
+        pass
+
+
+def record_failure(error):
+    write_status(
+        running = False,
+        ok = False,
+        error = str(error),
+        lastAttemptAt = now_millis(),
+        intervalSeconds = load_config()["sync_interval_seconds"],
+    )
+
+
+def status_counts(entries):
+    return {
+        "notes": len(entries),
+        "pendingSummaries": sum(1 for entry in entries.values() if entry.get("summary_status") == "pending"),
+        "unavailableTranscripts": sum(1 for entry in entries.values() if entry.get("transcript_status") == "unavailable"),
+    }
 
 
 def load_config():
@@ -696,16 +735,20 @@ def prune_empty_dirs(start):
         current = current.parent
 
 
-def sync(full = False, dry_run = False):
+def sync(full = False, dry_run = False, wait_lock = False):
     if not REPO.is_dir():
         raise SyncError(f"repository directory not found: {REPO}")
     STATE_DIR.mkdir(mode = 0o700, parents = True, exist_ok = True)
     lock = LOCK_PATH.open("w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        flags = fcntl.LOCK_EX if wait_lock else fcntl.LOCK_EX | fcntl.LOCK_NB
+        fcntl.flock(lock, flags)
     except BlockingIOError:
+        lock.close()
         return
     try:
+        if not dry_run:
+            write_status(running = True, startedAt = now_millis(), error = None)
         credentials = load_credentials()
         if time.time() >= credentials.get("expires_at", 0):
             refresh_credentials(credentials)
@@ -808,6 +851,20 @@ def sync(full = False, dry_run = False):
         if pending and full:
             timeout = dt.datetime.fromtimestamp(max(entries[uuid]["details_at"] for uuid in pending), SHANGHAI).isoformat(timespec = "seconds")
             log(f"pending summaries: {len(pending)} (last checked {timeout})")
+        if not dry_run:
+            finished = now_millis()
+            write_status(
+                running = False,
+                ok = True,
+                error = None,
+                lastAttemptAt = finished,
+                lastSuccessAt = finished,
+                intervalSeconds = load_config()["sync_interval_seconds"],
+                added = added,
+                updated = updated,
+                removed = removed,
+                **status_counts(entries),
+            )
     finally:
         lock.close()
 
@@ -821,6 +878,7 @@ def run_loop():
         try:
             sync()
         except Exception as error:
+            record_failure(error)
             log(f"error: {error}")
         interval = load_config()["sync_interval_seconds"]
         elapsed = time.time() - started
@@ -835,6 +893,7 @@ def main():
     sync_parser = sub.add_parser("sync", help = "sync QwenNote notes into the local repository")
     sync_parser.add_argument("--full", action = "store_true", help = "refetch every note's details")
     sync_parser.add_argument("--dry-run", action = "store_true", help = "do not write files or commit")
+    sync_parser.add_argument("--wait", action = "store_true", help = "wait for the lock instead of skipping")
     args = parser.parse_args()
     try:
         if args.command == "auth":
@@ -842,8 +901,9 @@ def main():
         elif args.command == "run":
             run_loop()
         else:
-            sync(full = args.full, dry_run = args.dry_run)
+            sync(full = args.full, dry_run = args.dry_run, wait_lock = args.wait)
     except SyncError as error:
+        record_failure(error)
         log(f"error: {error}")
         return 1
     return 0
