@@ -33,8 +33,6 @@ export function summarize(status) {
   if (typeof status.notes === "number") parts.push(`${status.notes} notes`)
   if (status.pendingSummaries > 0) parts.push(`${status.pendingSummaries} summary pending`)
   if (status.unavailableTranscripts > 0) parts.push(`${status.unavailableTranscripts} no transcript`)
-  if (typeof status.intervalSeconds === "number") parts.push(`every ${status.intervalSeconds}s`)
-  if (status.lastSuccessAt) parts.push(`synced ${formatClock(status.lastSuccessAt)}`)
   return parts.join(" · ")
 }
 

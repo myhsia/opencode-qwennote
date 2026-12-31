@@ -6,7 +6,7 @@ untracked `cli.json`) with a combined section whose header carries the QwenNote 
 ```text
 MCP                      last sync 23s ago ↻
   • qwennote  Connected
-  51 notes · 1 no transcript · every 60s · synced 11:42
+  51 notes · 1 no transcript
 ```
 
 - `server.ts` runs once inside the OpenCode background service.  It watches

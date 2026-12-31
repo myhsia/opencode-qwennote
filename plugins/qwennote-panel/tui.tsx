@@ -157,10 +157,14 @@ export default Plugin.define({
             )}
           </For>
           <Show when={status()}>
-            <text fg={theme.text.muted}>{detail()}</text>
+            <box paddingLeft={2}>
+              <text fg={theme.text.muted}>{detail()}</text>
+            </box>
           </Show>
           <Show when={status()?.ok === false && status()?.error}>
-            <text fg={theme.text.feedback.error.base}>{shortError(status()?.error)}</text>
+            <box paddingLeft={2}>
+              <text fg={theme.text.feedback.error.base}>{shortError(status()?.error)}</text>
+            </box>
           </Show>
         </box>
       )
