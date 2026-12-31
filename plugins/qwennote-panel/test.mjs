@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { formatAge, formatClock, lastSyncLabel, panelPaths, shortError, summarize } from "./shared.mjs"
+import { formatAge, formatClock, lastSyncLabel, mcpStatusLabel, panelPaths, shortError, summarize } from "./shared.mjs"
 
 const now = Date.UTC(2026, 11, 31, 3, 0, 0)
 const status = {
@@ -25,6 +25,9 @@ assert.match(summarize(status), /every 60s/)
 assert.equal(shortError("one\ntwo"), "one")
 assert.equal(shortError(""), "")
 assert.equal(shortError("x".repeat(100)).length, 80)
+assert.equal(mcpStatusLabel("connected"), "Connected")
+assert.equal(mcpStatusLabel("needs_auth"), "Sign in")
+assert.equal(mcpStatusLabel("other"), "other")
 assert.deepEqual(panelPaths("/h"), {
   status: "/h/.cache/opencode/qwennote-sync.json",
   refresh: "/h/.cache/opencode/qwennote-sync-refresh",

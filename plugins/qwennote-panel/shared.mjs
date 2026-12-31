@@ -43,3 +43,20 @@ export function shortError(error) {
   const line = String(error).split("\n").map((part) => part.trim()).filter(Boolean)[0] ?? ""
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
+
+export function mcpStatusLabel(status) {
+  switch (status) {
+    case "connected":
+      return "Connected"
+    case "pending":
+      return "Connecting"
+    case "failed":
+      return "Error"
+    case "disabled":
+      return "Disabled"
+    case "needs_auth":
+      return "Sign in"
+    default:
+      return String(status ?? "Unknown")
+  }
+}
