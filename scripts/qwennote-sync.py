@@ -55,6 +55,7 @@ REPO = Path("/Users/myhsia/GitHub/Dou_Group/knowledge")
 NOTES_DIR = REPO / "notes"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 COMPLETED_STATUS = 14
+FORMAT_VERSION = 2
 DETAIL_REFRESH_SECONDS = 6 * 3600
 PENDING_SUMMARY_RETRY_SECONDS = 10 * 60
 TRANSCRIPT_RETRY_SECONDS = 24 * 3600
@@ -438,7 +439,7 @@ def yaml_string(value):
     return json.dumps(value, ensure_ascii = False)
 
 
-def build_markdown(note, tags, details):
+def build_markdown(note, details):
     created = dt.datetime.fromtimestamp(note["gmtCreate"] / 1000, SHANGHAI)
     created_iso = created.isoformat(timespec = "seconds")
     title = details["title"] or note.get("title") or ""
@@ -458,17 +459,15 @@ def build_markdown(note, tags, details):
         f"media_type: {yaml_string(note.get('mediaType') or details.get('media_type') or '')}",
         f"collected: {'true' if note.get('collected') else 'false'}",
         f"share_url: {yaml_string(details.get('share_url') or '')}",
-        f"tags: {json.dumps(tags, ensure_ascii = False)}",
         f"keywords: {json.dumps(keywords, ensure_ascii = False)}",
         f"summary_status: {yaml_string(summary_status)}",
         f"transcript_status: {yaml_string(transcript_status)}",
         "---",
     ]
     body = [f"# {title}", ""]
-    body.append(f"标签：{', '.join(tags) if tags else '无'}")
     if keywords:
-        body.append(f"关键词：{', '.join(keywords)}")
-    body += ["", "## 会议总结", ""]
+        body += [f"关键词：{', '.join(keywords)}", ""]
+    body += ["## 会议总结", ""]
     if summary_status == "ready":
         body.append(summary)
     else:
@@ -506,11 +505,20 @@ def build_markdown(note, tags, details):
     return "\n".join(frontmatter).rstrip() + "\n\n" + "\n".join(body).rstrip() + "\n"
 
 
-def note_relative_path(note, title):
+def tag_folder(tag):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", tag.strip())
+    name = re.sub(r"-+", "-", name).strip(" .-")
+    return name[:120]
+
+
+def note_relative_paths(note, title, tags):
     created = dt.datetime.fromtimestamp(note["gmtCreate"] / 1000, SHANGHAI)
     short = hashlib.sha1(note["uuid"].encode("utf-8")).hexdigest()[:8]
     filename = f"{created:%Y-%m-%d}-{slugify(title)}-{short}.md"
-    return Path("notes") / f"{created:%Y}" / f"{created:%m}" / filename
+    folders = [tag_folder(tag) for tag in tags if tag_folder(tag)]
+    if not folders:
+        folders = ["untagged"]
+    return [Path("notes") / folder / filename for folder in dict.fromkeys(folders)]
 
 
 # %% Sync
@@ -568,7 +576,7 @@ def scan_notes_on_disk():
             continue
         match = re.search(r'^uuid:\s*"([^"]+)"', text, flags = re.MULTILINE)
         if match:
-            existing[match.group(1)] = path.relative_to(REPO)
+            existing.setdefault(match.group(1), []).append(str(path.relative_to(REPO)))
     return existing
 
 
@@ -704,7 +712,11 @@ def sync(full = False, dry_run = False):
         client = MCPClient()
         notes = list_all_notes(client)
         _, tags = tag_map(client)
-        state = read_json(STATE_PATH, {"version": 1, "notes": {}})
+        state = read_json(STATE_PATH, {"version": 1, "format_version": FORMAT_VERSION, "notes": {}})
+        if state.get("format_version") != FORMAT_VERSION:
+            full = True
+            if not dry_run:
+                state["format_version"] = FORMAT_VERSION
         entries = state.setdefault("notes", {})
         disk = scan_notes_on_disk()
         now = time.time()
@@ -718,18 +730,20 @@ def sync(full = False, dry_run = False):
             note_tags = tags.get(uuid, [])
             fingerprint = fingerprint_for(note, note_tags)
             entry = entries.get(uuid) or {}
-            old_path = entry.get("path")
-            if not old_path and uuid in disk:
-                old_path = str(disk[uuid])
-            existing_path = REPO / old_path if old_path else None
-            file_missing = existing_path is None or not existing_path.exists()
+            old_paths = list(entry.get("paths") or [])
+            if not old_paths:
+                if entry.get("path"):
+                    old_paths = [entry["path"]]
+                elif uuid in disk:
+                    old_paths = list(disk[uuid])
+            files_missing = not old_paths or any(not (REPO / path).exists() for path in old_paths)
             details_at = entry.get("details_at", 0)
             refresh_due = now - details_at >= DETAIL_REFRESH_SECONDS
             if entry.get("summary_status") == "pending":
                 refresh_due = refresh_due or now - details_at >= PENDING_SUMMARY_RETRY_SECONDS
             if entry.get("transcript_status") == "unavailable":
                 refresh_due = now - details_at >= TRANSCRIPT_RETRY_SECONDS
-            changed = full or file_missing or entry.get("fingerprint") != fingerprint or refresh_due
+            changed = full or files_missing or entry.get("fingerprint") != fingerprint or refresh_due
             if not changed:
                 continue
             try:
@@ -739,38 +753,43 @@ def sync(full = False, dry_run = False):
                 continue
             if details.get("transcript_error"):
                 log(f"{uuid}: transcript unavailable: {details['transcript_error']}")
-            relative = note_relative_path(note, details.get("title") or note.get("title") or "")
-            text = build_markdown(note, note_tags, details)
+            title = details.get("title") or note.get("title") or ""
+            new_paths = [str(path) for path in note_relative_paths(note, title, note_tags)]
+            text = build_markdown(note, details)
             content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            destination = REPO / relative
-            content_changed = entry.get("content_hash") != content_hash or not destination.exists()
-            if not dry_run and content_changed:
-                destination.parent.mkdir(parents = True, exist_ok = True)
-                tmp = destination.with_suffix(".md.tmp")
-                tmp.write_text(text, encoding = "utf-8")
-                tmp.replace(destination)
-            old_existed = bool(old_path and (REPO / old_path).exists())
-            path_changed = bool(old_path and old_path != str(relative))
-            if path_changed:
-                old_absolute = REPO / old_path
+            content_changed = entry.get("content_hash") != content_hash
+            for relative in new_paths:
+                destination = REPO / relative
+                if not content_changed and destination.exists():
+                    continue
+                existed = destination.exists()
+                if not dry_run:
+                    destination.parent.mkdir(parents = True, exist_ok = True)
+                    tmp = destination.with_suffix(".md.tmp")
+                    tmp.write_text(text, encoding = "utf-8")
+                    tmp.replace(destination)
+                if existed:
+                    updated += 1
+                else:
+                    added += 1
+            new_set = set(new_paths)
+            for old_relative in old_paths:
+                if old_relative in new_set:
+                    continue
+                old_absolute = REPO / old_relative
                 if old_absolute.exists():
                     if not dry_run:
                         old_absolute.unlink()
                         prune_empty_dirs(old_absolute.parent)
                     removed += 1
-            if content_changed:
-                if old_existed or old_path == str(relative):
-                    updated += 1
-                else:
-                    added += 1
             entries[uuid] = {
-                "path": str(relative),
+                "paths": sorted(new_paths),
                 "content_hash": content_hash,
                 "fingerprint": fingerprint,
                 "details_at": now,
                 "summary_status": "ready" if details.get("has_summary") and (details.get("summary") or "").strip() else "pending",
                 "transcript_status": "unavailable" if details.get("transcript_error") else "available",
-                "title": details.get("title") or note.get("title") or "",
+                "title": title,
             }
             ready_notes.append((uuid, entries[uuid]["summary_status"]))
         if not dry_run:
