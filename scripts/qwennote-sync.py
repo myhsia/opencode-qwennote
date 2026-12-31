@@ -517,7 +517,7 @@ def note_relative_paths(note, title, tags):
     filename = f"{created:%Y-%m-%d}-{slugify(title)}-{short}.md"
     folders = [tag_folder(tag) for tag in tags if tag_folder(tag)]
     if not folders:
-        folders = ["untagged"]
+        return [Path("notes") / filename]
     return [Path("notes") / folder / filename for folder in dict.fromkeys(folders)]
 
 
@@ -737,13 +737,16 @@ def sync(full = False, dry_run = False):
                 elif uuid in disk:
                     old_paths = list(disk[uuid])
             files_missing = not old_paths or any(not (REPO / path).exists() for path in old_paths)
+            stored_title = entry.get("title") or note.get("title") or ""
+            expected_paths = {str(path) for path in note_relative_paths(note, stored_title, note_tags)}
+            paths_changed = bool(old_paths) and set(old_paths) != expected_paths
             details_at = entry.get("details_at", 0)
             refresh_due = now - details_at >= DETAIL_REFRESH_SECONDS
             if entry.get("summary_status") == "pending":
                 refresh_due = refresh_due or now - details_at >= PENDING_SUMMARY_RETRY_SECONDS
             if entry.get("transcript_status") == "unavailable":
                 refresh_due = now - details_at >= TRANSCRIPT_RETRY_SECONDS
-            changed = full or files_missing or entry.get("fingerprint") != fingerprint or refresh_due
+            changed = full or files_missing or paths_changed or entry.get("fingerprint") != fingerprint or refresh_due
             if not changed:
                 continue
             try:
