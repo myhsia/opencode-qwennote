@@ -160,7 +160,7 @@ export default Plugin.define({
     }
 
     return context.ui.slot({
-      prepend: "sidebar.content",
+      append: "sidebar.content",
       render: (input) => <QwenNotePanel sessionID={input.sessionID} />,
     })
   },

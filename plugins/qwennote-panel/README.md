@@ -16,8 +16,9 @@ MCP                      last sync 23s ago ↻
   `~/.cache/opencode/qwennote-sync-refresh`; when the TUI writes that file it
   runs `~/.config/opencode/scripts/qwennote-sync.py sync --wait`, which waits
   for the sync lock so a manual click is not swallowed by the launchd loop.
-- `tui.tsx` adds a `sidebar.content` slot and the palette command
-  **QwenNote: sync now**.  Clicking `↻` is equivalent to that command.
+- `tui.tsx` appends to the `sidebar.content` slot (after OpenCode's native Context section)
+  and adds the palette command **QwenNote: sync now**.  Clicking `↻` is equivalent to that
+  command.
 - `~/.cache/opencode/qwennote-sync.json` is written by the sync script after
   every run (success or failure): `running`, `lastSuccessAt`, `ok`, `error`,
   `notes`, `pendingSummaries`, `unavailableTranscripts`, `intervalSeconds`.
