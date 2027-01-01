@@ -5,7 +5,7 @@ The sync is deliberately mechanical: it copies the title, tags, keywords,
 AI summary, action items and transcript from the QwenNote MCP server without
 running any model over them.  Credentials live outside the repository in
 ``~/.config/qwennote-sync/oauth.json`` (mode 600); the generated Markdown lives
-in ``/Users/myhsia/GitHub/Dou_Group/knowledge/notes``.
+in ``~/GitHub/Dou_Group/knowledge/notes``.
 
 Commands:
 
@@ -54,7 +54,7 @@ STATUS_PATH = CACHE_DIR / "qwennote-sync.json"
 LOGIN_TIMEOUT = 600
 DEFAULT_SYNC_INTERVAL = 60
 
-REPO = Path("/Users/myhsia/GitHub/Dou_Group/knowledge")
+REPO = Path.home() / "GitHub" / "Dou_Group" / "knowledge"
 NOTES_DIR = REPO / "notes"
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 COMPLETED_STATUS = 14
@@ -183,7 +183,7 @@ def save_credentials(credentials):
 def load_credentials():
     credentials = read_json(CREDENTIALS_PATH)
     if not credentials or not credentials.get("refresh_token") or not credentials.get("client_id"):
-        raise SyncError("not authorized; run: python3 ~/.config/opencode/scripts/qwennote-sync.py auth")
+        raise SyncError("not authorized; run: python3 scripts/qwennote-sync.py auth")
     return credentials
 
 

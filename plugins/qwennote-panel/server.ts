@@ -9,14 +9,14 @@ import { Plugin } from "@opencode/plugin"
 import { execFile } from "node:child_process"
 import { access, stat } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { panelPaths } from "./shared.mjs"
 
 const exec = promisify(execFile)
 const home = homedir()
 const paths = panelPaths(home)
-const script = join(home, ".config/opencode/scripts/qwennote-sync.py")
+const script = fileURLToPath(new URL("../../scripts/qwennote-sync.py", import.meta.url))
 
 let generation = 0
 let stopped = true

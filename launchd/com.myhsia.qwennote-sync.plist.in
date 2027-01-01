@@ -6,8 +6,8 @@
 	<string>com.myhsia.qwennote-sync</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/opt/homebrew/bin/python3</string>
-		<string>/Users/myhsia/.config/opencode/scripts/qwennote-sync.py</string>
+		<string>@PYTHON@</string>
+		<string>@REPO@/scripts/qwennote-sync.py</string>
 		<string>run</string>
 	</array>
 	<key>EnvironmentVariables</key>
@@ -22,8 +22,8 @@
 	<key>KeepAlive</key>
 	<true/>
 	<key>StandardOutPath</key>
-	<string>/Users/myhsia/Library/Logs/qwennote-sync.log</string>
+	<string>@HOME@/Library/Logs/qwennote-sync.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/myhsia/Library/Logs/qwennote-sync.log</string>
+	<string>@HOME@/Library/Logs/qwennote-sync.log</string>
 </dict>
 </plist>
