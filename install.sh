@@ -48,25 +48,30 @@ else:
     text = '{\n  "$schema": "https://opencode.ai/config.json"\n}\n'
     data = {}
 plugins = data.get("plugins")
-if isinstance(plugins, list) and plugin in plugins:
-    sys.exit(0)
-if isinstance(plugins, list):
-    match = re.search(r'"plugins"\s*:\s*\[', text)
-    start = match.end()
-    end = text.find("]", start)
-    block = text[start:end].rstrip()
-    if block.strip():
-        replacement = block + ",\n    " + json.dumps(plugin) + "\n  "
-    else:
-        replacement = "\n    " + json.dumps(plugin) + "\n  "
-    new_text = text[:start] + replacement + text[end:]
-else:
+if not isinstance(plugins, list):
     new_text = re.sub(
         r"\{" ,
         '{\n  "plugins": [\n    ' + json.dumps(plugin) + "\n  ],",
         text,
         count = 1,
     )
+else:
+    desired = [plugin] + [item for item in plugins if item != plugin]
+    if desired == plugins:
+        sys.exit(0)
+    match = re.search(r'"plugins"\s*:\s*\[', text)
+    start = match.end()
+    end = text.find("]", start)
+    block = text[start:end]
+    indent_match = re.search(r'\n([ \t]+)"', block)
+    indent = indent_match.group(1) if indent_match else "    "
+    close_match = re.search(r'\n([ \t]*)$', block)
+    closing = close_match.group(1) if close_match else "  "
+    entries = "".join(
+        "\n" + indent + json.dumps(item) + ("," if index < len(desired) - 1 else "")
+        for index, item in enumerate(desired)
+    )
+    new_text = text[:start] + entries + "\n" + closing + text[end:]
 json.loads(new_text)
 config_path.write_text(new_text, encoding="utf-8")
 PY

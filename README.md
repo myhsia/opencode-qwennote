@@ -22,7 +22,8 @@ python3 scripts/qwennote-sync.py auth
 `install.sh`:
 
 - creates `~/.config/qwennote-sync/config.json` with `sync_interval_seconds: 60` if missing
-- registers `plugins/qwennote-panel` in `~/.config/opencode/opencode.json`
+- registers `plugins/qwennote-panel` first in `~/.config/opencode/opencode.json` `plugins` (so the
+  MCP panel renders after Context and before HPC)
 - adds `"plugins": ["*", "-opencode.sidebar.mcp"]` to `~/.config/opencode/cli.json` so the
   combined MCP + sync-status panel replaces the built-in MCP sidebar section
 - renders `launchd/com.myhsia.qwennote-sync.plist.in` into

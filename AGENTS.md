@@ -19,7 +19,8 @@ never commit OAuth credentials, tokens, the proxy address or private note conten
   dispatches native `mcp.list` when `MCP` or a server row is clicked
 - `launchd/com.myhsia.qwennote-sync.plist.in` — LaunchAgent template with `@PYTHON@`, `@REPO@`,
   `@HOME@` placeholders
-- `install.sh` — idempotent installer for the plugin registration, `cli.json` built-in MCP
+- `install.sh` — idempotent installer for the plugin registration (qwennote plugin placed first
+  in `opencode.json` `plugins` so MCP renders between Context and HPC), `cli.json` built-in MCP
   disable entry, and launchd job
 - `.opencode/skills/SKILL.md` — project skill
 
